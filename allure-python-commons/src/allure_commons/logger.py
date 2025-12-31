@@ -1,4 +1,3 @@
-import io
 import os
 from pathlib import Path
 import json
@@ -26,7 +25,7 @@ class AllureFileLogger:
         tmp_filepath = self._report_dir / f"{filename}.tmp"
         final_filepath = self._report_dir / filename
 
-        with io.open(tmp_filepath, "w", encoding="utf8") as json_file:
+        with open(tmp_filepath, "w", encoding="utf8") as json_file:
             json.dump(data, json_file, indent=indent, ensure_ascii=False)
 
         os.replace(tmp_filepath, final_filepath)
