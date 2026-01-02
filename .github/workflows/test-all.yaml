@@ -27,13 +27,14 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
+          activate-environment: "true"
           python-version: ${{ matrix.python-version }}
 
       - name: Install packages
         run: |
-          pip install ./allure-python-commons \
+          uv pip install ./allure-python-commons \
             ./allure-python-commons-test \
             ./allure-pytest \
             pytest==${{ matrix.pytest-version }} \
@@ -64,13 +65,14 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
+          activate-environment: "true"
           python-version: ${{ matrix.python-version }}
 
       - name: Install packages
         run: |
-          pip install ./allure-python-commons \
+          uv pip install ./allure-python-commons \
             ./allure-python-commons-test \
             ./${{ matrix.package }} \
             -r ./requirements/testing.txt \
