@@ -4,15 +4,35 @@ categories:
   - title: '🚀 New Features'
     semver-increment: minor
     when:
-      label: 'type:new feature'
+      label: 'pr:new feature'
 
   - title: '🔬 Improvements'
     when:
-      label: 'type:improvement'
+      label: 'pr:improvement'
 
   - title: '🐞 Bug Fixes'
     when:
-      label: 'type:bug'
+      label: 'pr:bug'
+
+  - title: '⬆️ Dependency Updates'
+    when:
+      label: 'pr:dependencies'
+
+  - title: '📖 Documentation improvements'
+    when:
+      label: 'pr:documentation'
+
+  - title: '⛔️ Security'
+    when:
+      label: 'pr:security'
+
+  - title: '👻 Internal changes'
+    when:
+      label: 'pr:internal'
+
+  - type: pre-exclude
+    when:
+      label: 'pr:invalid'
 
 change-template: '* $TITLE (via #$NUMBER) - @$AUTHOR'
 template: |
