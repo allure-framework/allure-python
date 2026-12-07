@@ -9,6 +9,7 @@ from allure_commons_test.result import has_step
 from allure_commons_test.result import has_full_name
 from allure_commons_test.result import has_test_case_id
 from allure_commons_test.result import has_history_id
+from allure_commons_test.result import has_attachment
 
 
 @pytest.mark.parametrize(["step", "status"], [
@@ -173,4 +174,39 @@ def test_identifiers_are_set(docstring, behave_runner: AllureBehaveRunner):
             has_test_case_id(),
             has_history_id(),
         ),
+    )
+
+def test_scenarios_under_rule(docstring, behave_runner: AllureBehaveRunner):
+    """
+    Feature: Behave scenario support
+        Rule: Some rule
+            Scenario: Scenario under a rule
+                Given a step with a table
+                    | a | b |
+                    | 1 | 2 |
+                And a step with a text
+                    '''
+                    Lorem ipsum
+                    '''
+    """
+
+    behave_runner.run_behave(
+        feature_literals=[docstring],
+        step_literals=["given('a step with a {kind}')(lambda c,**_:None)"]
+    )
+
+    assert_that(
+        behave_runner.allure_results,
+        has_test_case(
+            "Scenario under a rule",
+            with_status("passed"),
+            has_step(
+                "Given a step with a table",
+                has_attachment(name=".table"),
+            ),
+            has_step(
+                "And a step with a text",
+                has_attachment(name=".text"),
+            ),
+        )
     )

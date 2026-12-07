@@ -19,19 +19,15 @@ class AllureFormatter(Formatter):
 
         self.testplan = get_testplan()
 
-    def _wrap_scenario(self, scenarios):
-        for scenario in scenarios:
-            if isinstance(scenario, ScenarioOutline):
-                self._wrap_scenario(scenario)
-            else:
-                scenario.run = allure_commons.test(scenario.run, context={"scenario": scenario})
-            is_planned_scenario(scenario, self.testplan)
-
     def uri(self, uri):
         self.listener.start_file()
 
     def feature(self, feature):
-        self._wrap_scenario(feature.scenarios)
+        # walk_scenarios also yields the scenarios nested in rules and outlines
+        for scenario in feature.walk_scenarios(with_outlines=True):
+            if not isinstance(scenario, ScenarioOutline):
+                scenario.run = allure_commons.test(scenario.run, context={"scenario": scenario})
+            is_planned_scenario(scenario, self.testplan)
 
     def step(self, step):
         self.listener.schedule_step(step)
