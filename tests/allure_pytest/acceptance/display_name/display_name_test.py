@@ -5,6 +5,9 @@ from tests.allure_pytest.pytest_runner import AllurePytestRunner
 
 from allure_commons_test.report import has_test_case
 from allure_commons_test.result import has_title
+from allure_commons_test.result import with_status
+from allure_commons_test.result import has_status_details
+from allure_commons_test.result import with_message_contains
 from allure_commons_test.label import has_label
 
 
@@ -103,6 +106,91 @@ def test_failed_fixture_value_in_display_name(allure_pytest_runner: AllurePytest
         has_test_case(
             "test_fixture_value_name",
             has_title("title with {fix}")
+        )
+    )
+
+
+def test_parametrized_fixture_attribute_in_display_name(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import allure
+    >>> import pytest
+    >>> from types import SimpleNamespace
+
+    >>> @pytest.fixture(params=["param value"])
+    ... def fix(request):
+    ...     return SimpleNamespace(attribute=request.param)
+
+    >>> @allure.title('title with {fix.attribute}')
+    ... def test_fixture_attribute_name(fix):
+    ...     pass
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_fixture_attribute_name",
+            has_title("title with param value"),
+            with_status("passed")
+        )
+    )
+
+
+def test_skipped_parametrized_fixture_attribute_in_display_name(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import allure
+    >>> import pytest
+
+    >>> @pytest.fixture(params=[1])
+    ... def fix(request):
+    ...     pytest.skip("Fixture skipped for some reason")
+
+    >>> @allure.title('title with {fix.attribute}')
+    ... def test_fixture_attribute_name(fix):
+    ...     pass
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_fixture_attribute_name",
+            has_title("title with {fix.attribute}"),
+            with_status("skipped"),
+            has_status_details(
+                with_message_contains("Fixture skipped for some reason")
+            )
+        )
+    )
+
+
+def test_failed_parametrized_fixture_attribute_in_display_name(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import allure
+    >>> import pytest
+
+    >>> @pytest.fixture(params=[1])
+    ... def fix(request):
+    ...     raise ValueError("Fixture failed for some reason")
+
+    >>> @allure.title('title with {fix.attribute} and {fix[0]} for {param_id}')
+    ... def test_fixture_attribute_name(fix):
+    ...     pass
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_fixture_attribute_name",
+            has_title("title with {fix.attribute} and {fix[0]} for 1"),
+            with_status("broken"),
+            has_status_details(
+                with_message_contains("ValueError: Fixture failed for some reason")
+            )
         )
     )
 

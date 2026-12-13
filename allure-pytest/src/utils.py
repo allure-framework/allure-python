@@ -1,3 +1,4 @@
+import re
 import pytest
 from itertools import repeat
 from allure_commons.utils import SafeFormatter, md5
@@ -142,19 +143,42 @@ def allure_package(item):
     return parse_nodeid(item).package
 
 
+class TitleFormatter(SafeFormatter):
+    """
+    Keeps a placeholder as is if it reads an attribute or an item of a parameter
+    that has no fixture value. That happens when a parametrized fixture fails or
+    skips during setup: only its raw param is left, e.g. 1 instead of the object
+    the fixture would have returned.
+    """
+
+    def __init__(self, names_without_value):
+        super().__init__()
+        self.names_without_value = names_without_value
+
+    def get_field(self, field_name, args, kwargs):
+        try:
+            return super().get_field(field_name, args, kwargs)
+        except (AttributeError, IndexError, KeyError, TypeError):
+            if re.split(r"[.\[]", field_name, maxsplit=1)[0] in self.names_without_value:
+                return "{" + field_name + "}", field_name
+            raise
+
+
 def allure_name(item, parameters, param_id=None):
     name = item.name
     title = allure_title(item)
+    if not title:
+        return name
     param_id_kwargs = {}
     if param_id:
         # if param_id is an ASCII string, it could have been encoded by pytest (_pytest.compat.ascii_escaped)
         if param_id.isascii():
             param_id = param_id.encode().decode("unicode-escape")
         param_id_kwargs["param_id"] = param_id
-    return SafeFormatter().format(
+    return TitleFormatter(parameters.keys() - item.funcargs.keys()).format(
         title,
         **{**param_id_kwargs, **parameters, **item.funcargs}
-    ) if title else name
+    )
 
 
 def allure_full_name(item: pytest.Item):
