@@ -11,6 +11,24 @@ from allure_commons.utils import now
 from allure_commons._core import plugin_manager
 
 
+try:
+    from asyncio import current_task
+    from contextvars import ContextVar
+except ImportError:  # Python 3.6
+    current_task = None
+else:
+    _active_steps = ContextVar("allure_active_steps", default=frozenset())
+
+
+def _in_task():
+    if current_task is None:
+        return False
+    try:
+        return current_task() is not None
+    except RuntimeError:  # No running event loop
+        return False
+
+
 class ThreadContextItems:
 
     _thread_context = defaultdict(OrderedDict)
@@ -59,6 +77,7 @@ class AllureReporter:
     def __init__(self):
         self._items = ThreadContextItems()
         self._orphan_items = []
+        self._async_steps = {}
 
     def _update_item(self, uuid, **kwargs):
         item = self._items[uuid] if uuid else self._items[next(reversed(self._items))]
@@ -71,6 +90,9 @@ class AllureReporter:
 
     def _last_executable(self):
         for _uuid in reversed(self._items):
+            # Ignore sibling tasks' steps, but keep the parent borrowed by a new thread.
+            if self._async_steps.get(_uuid) is threading.current_thread() and _uuid not in _active_steps.get():
+                continue
             if isinstance(self._items[_uuid], ExecutableItem):
                 return _uuid
 
@@ -133,6 +155,10 @@ class AllureReporter:
         else:
             self._items[parent_uuid].steps.append(step)
             self._items[uuid] = step
+            # Synchronous parents must remain visible even to a pre-existing Runner.
+            if _in_task():
+                self._async_steps[uuid] = threading.current_thread()
+                _active_steps.set(_active_steps.get() | {uuid})
 
     def stop_step(self, uuid, **kwargs):
         if uuid in self._orphan_items:
@@ -140,6 +166,8 @@ class AllureReporter:
         else:
             self._update_item(uuid, **kwargs)
             self._items.pop(uuid)
+            if self._async_steps.pop(uuid, None) is not None:
+                _active_steps.set(_active_steps.get() - {uuid})
 
     def _attach(self, uuid, name=None, attachment_type=None, extension=None, parent_uuid=None):
         file_name, mime_type = self.__resolve_attachment_filename_and_type(uuid, attachment_type, extension)
