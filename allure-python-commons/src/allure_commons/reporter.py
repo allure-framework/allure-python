@@ -12,19 +12,19 @@ from allure_commons._core import plugin_manager
 
 
 try:
-    from asyncio import current_task
+    from asyncio import get_running_loop
     from contextvars import ContextVar
 except ImportError:  # Python 3.6
-    current_task = None
+    get_running_loop = None
 else:
     _active_steps = ContextVar("allure_active_steps", default=frozenset())
 
 
-def _in_task():
-    if current_task is None:
+def _in_running_loop():
+    if get_running_loop is None:
         return False
     try:
-        return current_task() is not None
+        return get_running_loop() is not None
     except RuntimeError:  # No running event loop
         return False
 
@@ -90,7 +90,7 @@ class AllureReporter:
 
     def _last_executable(self):
         for _uuid in reversed(self._items):
-            # Ignore sibling tasks' steps, but keep the parent borrowed by a new thread.
+            # Ignore sibling callbacks' and tasks' steps, but keep the parent borrowed by a new thread.
             if self._async_steps.get(_uuid) is threading.current_thread() and _uuid not in _active_steps.get():
                 continue
             if isinstance(self._items[_uuid], ExecutableItem):
@@ -156,7 +156,7 @@ class AllureReporter:
             self._items[parent_uuid].steps.append(step)
             self._items[uuid] = step
             # Synchronous parents must remain visible even to a pre-existing Runner.
-            if _in_task():
+            if _in_running_loop():
                 self._async_steps[uuid] = threading.current_thread()
                 _active_steps.set(_active_steps.get() | {uuid})
 

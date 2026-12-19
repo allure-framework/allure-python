@@ -66,3 +66,49 @@ def test_step_outside_runner(allure_pytest_runner: AllurePytestRunner):
         allure_results,
         has_test_case("test_steps", has_step("parent", has_attachment(name="attachment"), has_step("child")))
     )
+
+
+def test_callback_steps(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import asyncio
+    >>> from contextlib import ExitStack
+    >>> import allure
+
+    >>> async def work(name):
+    ...     await asyncio.sleep(0)
+    ...     with allure.step(name + " check"):
+    ...         allure.attach(name, name=name + " proof")
+
+    >>> async def run():
+    ...     loop = asyncio.get_running_loop()
+    ...     tasks = []
+    ...     def submit(name):
+    ...         stack = ExitStack()
+    ...         stack.enter_context(allure.step(name))
+    ...         task = loop.create_task(work(name))
+    ...         task.add_done_callback(lambda _: stack.close())
+    ...         tasks.append(task)
+    ...     with allure.step("batch"):
+    ...         loop.call_soon(submit, "left")
+    ...         loop.call_soon(submit, "right")
+    ...         await asyncio.sleep(0)
+    ...         await asyncio.gather(*tasks)
+    ...         allure.attach("done", name="done")
+
+    >>> def test_steps():
+    ...     asyncio.run(run())
+    """
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_steps",
+            has_step(
+                "batch",
+                has_step("left", has_step("left check", has_attachment(name="left proof"))),
+                has_step("right", has_step("right check", has_attachment(name="right proof"))),
+                has_attachment(name="done")
+            )
+        )
+    )
