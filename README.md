@@ -1,6 +1,6 @@
 # Allure Python Integrations
 
-[![Build](https://github.com/allure-framework/allure-python/actions/workflows/build.yaml/badge.svg)](https://github.com/allure-framework/allure-python/actions/workflows/build.yaml)
+[![Build](https://github.com/allure-framework/allure-python/actions/workflows/test-all.yaml/badge.svg)](https://github.com/allure-framework/allure-python/actions/workflows/test-all.yaml)
 
 > The repository contains adapters for Python-based test frameworks.
 
