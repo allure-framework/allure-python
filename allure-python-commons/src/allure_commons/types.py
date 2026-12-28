@@ -54,14 +54,19 @@ class AttachmentType(Enum):
     ZIP = ("application/zip", "zip")
 
     PNG = ("image/png", "png")
-    JPG = ("image/jpg", "jpg")
+    JPG = ("image/jpeg", "jpg")
+    JPEG = ("image/jpeg", "jpeg")
     SVG = ("image/svg+xml", "svg")
     GIF = ("image/gif", "gif")
     BMP = ("image/bmp", "bmp")
     TIFF = ("image/tiff", "tiff")
 
+    MP3 = ("audio/mpeg", "mp3")
+    OGA = ("audio/ogg", "oga")
+
     MP4 = ("video/mp4", "mp4")
-    OGG = ("video/ogg", "ogg")
+    OGV = ("video/ogg", "ogv")
+    OGG = OGV  # Deprecated alias, use OGV instead
     WEBM = ("video/webm", "webm")
 
     PDF = ("application/pdf", "pdf")

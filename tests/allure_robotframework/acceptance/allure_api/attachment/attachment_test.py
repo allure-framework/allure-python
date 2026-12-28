@@ -138,7 +138,7 @@ def test_autoattach_wrapper(
                 has_attachment_with_content(
                     robot_runner.allure_results.attachments,
                     equal_to("./screenshot.jpg"),
-                    "image/jpg",
+                    "image/jpeg",
                     "page"
                 )
             )
