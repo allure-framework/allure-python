@@ -1,8 +1,9 @@
 from doctest import script_from_examples
 from pathlib import Path
-from pytest import FixtureRequest, Pytester, StashKey
+from pytest import FixtureRequest, Pytester
 from tests.e2e import AllureFrameworkRunner, altered_env, PathlikeT
 from typing import Sequence, Tuple, Union
+from weakref import WeakKeyDictionary
 
 from allure_commons.logger import AllureMemoryLogger
 
@@ -19,7 +20,7 @@ class AllurePytestRunner(AllureFrameworkRunner):
     """
 
     LOGGER_PATH = "allure_pytest.plugin.AllureFileLogger"
-    DOCTEST_RESULT_KEY = StashKey()
+    DOCTEST_RESULT_CACHE = WeakKeyDictionary()
 
     def __init__(self, request: FixtureRequest, pytester: Pytester):
         super().__init__(request, pytester, AllurePytestRunner.LOGGER_PATH)
@@ -108,7 +109,7 @@ class AllurePytestRunner(AllureFrameworkRunner):
 
         if cache:
             return self._cache_docstring_test_result(
-                AllurePytestRunner.DOCTEST_RESULT_KEY,
+                AllurePytestRunner.DOCTEST_RESULT_CACHE,
                 self.__test_docpath_examples,
                 filename,
                 cli_args,

@@ -103,6 +103,9 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         pytest-version: ["7.*", "8.*", "9.*"]
+        include:
+          - python-version: "3.10"
+            pytest-version: "6.*"
     env:
       ALLURE_INDENT_OUTPUT: yep
     steps:

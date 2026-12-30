@@ -18,7 +18,8 @@ from importlib.metadata import version as get_version_metadata
 from packaging.version import parse as parse_version
 from pathlib import Path
 from pytest import FixtureRequest, Pytester, MonkeyPatch
-from typing import Tuple, Mapping, TypeVar, Generator, Callable, Union
+from typing import Tuple, Mapping, MutableMapping, TypeVar, Generator, Callable, Union
+from weakref import WeakKeyDictionary
 
 import allure_commons
 from allure_commons.logger import AllureMemoryLogger
@@ -237,16 +238,17 @@ class RstExampleTable:
     """Examples from a .rst document associated with a test.
 
     Attributes:
-        STASH_KEY (pytest.StashKey): (class attribute) a pytest stash key to
-            cache an instance of this class on node, that established the
-            association with the document.
+        CACHE (MutableMapping[pytest.Item, RstExampleTable]): (class attribute)
+            a cache of instances of this class, indexed by the node that
+            established the association with the document. Used instead of
+            node.stash, which doesn't exist in pytest 6.
         source (str | Path): a path to a document the table was created from.
         examples (Mapping[str, str]): a mapping from an example name to its
             content.
 
     """
 
-    STASH_KEY = pytest.StashKey()
+    CACHE = WeakKeyDictionary()
 
     def __init__(self, filepath: PathlikeT) -> None:
         """Create a table of examples from a .rst document.
@@ -300,7 +302,7 @@ class RstExampleTable:
             code block content. The mapping can be accessed through the returned
             instance of RstExampleTable class.
 
-            The table is then cached in a stash of the same node from which the
+            The table is then cached for the same node from which the
             original docstring was loaded. This prevents from parsing the same
             document several times if multiple tests from the same module/package
             (or parametrizations of the same metafunc) are testing the examples
@@ -345,8 +347,7 @@ class RstExampleTable:
 
     @staticmethod
     def __get_from_cache(node):
-        if RstExampleTable.STASH_KEY in node.stash:
-            return node.stash[RstExampleTable.STASH_KEY]
+        return RstExampleTable.CACHE.get(node)
 
     @staticmethod
     def __create_and_cache(node, path):
@@ -357,7 +358,7 @@ class RstExampleTable:
                 f"doesn't exist at {filepath}"
             )
         table = RstExampleTable(filepath)
-        node.stash[RstExampleTable.STASH_KEY] = table
+        RstExampleTable.CACHE[node] = table
         return table
 
     @staticmethod
@@ -548,7 +549,7 @@ class AllureFrameworkRunner:
         """
         dst_paths = []
         for p in src_paths or []:
-            src = self.request.path.parent / p
+            src = Path(self.request.fspath).parent / p
             dst = self.pytester.path / Path(p).name
             shutil.copyfile(src, dst)
             dst_paths.append(dst)
@@ -588,14 +589,14 @@ class AllureFrameworkRunner:
 
         """
         if basepath is None:
-            basepath = self.request.path.parent
+            basepath = Path(self.request.fspath).parent
         path = basepath / path
         with open(path, mode="r", encoding="utf-8") as f:
             return f.read()
 
     def _cache_docstring_test_result(
         self,
-        cache_key: pytest.StashKey,
+        cache: MutableMapping,
         test_fn: Callable,
         *args: any,
         **kwargs: any
@@ -606,8 +607,7 @@ class AllureFrameworkRunner:
         avoid future calls.
 
         Arguments:
-            cache_key (pytest.StashKey): a pytest stash key used to cache the
-                result.
+            cache (MutableMapping): a mapping from a node to its cached result.
             run_fn (Callable): a function to call in case of a cache miss. The
                 docstring is appended to the positional arguments.
             *args: positional arguments of the :param:`run_fn`.
@@ -619,10 +619,10 @@ class AllureFrameworkRunner:
         """
 
         node, docstring = find_node_with_docstring_or_throw(self.request)
-        if cache_key in node.stash:
-            return node.stash[cache_key]
+        if node in cache:
+            return cache[node]
         result = test_fn(*args, docstring, **kwargs)
-        node.stash[cache_key] = result
+        cache[node] = result
         return result
 
     def __run_and_collect_results_in_memory(self, args, kwargs):
