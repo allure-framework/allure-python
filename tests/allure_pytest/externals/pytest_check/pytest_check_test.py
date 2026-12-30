@@ -1,6 +1,7 @@
 import pytest
 from hamcrest import assert_that
 from tests.allure_pytest.pytest_runner import AllurePytestRunner
+from tests.e2e import version_lt
 
 import allure
 from allure_commons_test.report import has_test_case
@@ -13,6 +14,7 @@ def check_runner(allure_pytest_runner: AllurePytestRunner):
     yield allure_pytest_runner
 
 
+@pytest.mark.skipif(version_lt("pytest", 7), reason="pytest-check doesn't work with pytest 6")
 @allure.issue("376")
 @allure.feature("Integration")
 def test_pytest_check(check_runner: AllurePytestRunner):

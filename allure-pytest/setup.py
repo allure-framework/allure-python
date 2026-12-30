@@ -26,7 +26,7 @@ setup_requires = [
 
 
 install_requires = [
-    "pytest>=4.5.0"
+    "pytest>=6.0.1"
 ]
 
 
