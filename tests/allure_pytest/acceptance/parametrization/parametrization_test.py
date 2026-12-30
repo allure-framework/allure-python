@@ -181,6 +181,29 @@ def test_dynamic_parameter_excluded(allure_pytest_runner: AllurePytestRunner):
     )
 
 
+def test_dynamic_parameter_excluded_false(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import allure
+
+    >>> def test_parameter_excluded():
+    ...     allure.dynamic.parameter("param1", "param-value", excluded=False)
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_parameter_excluded",
+            has_parameter(
+                "param1",
+                "'param-value'",
+                with_excluded(False)
+            )
+        )
+    )
+
+
 def test_dynamic_parameter_mode(allure_pytest_runner: AllurePytestRunner):
     """
     >>> import allure
@@ -225,6 +248,56 @@ def test_dynamic_parameter_override(allure_pytest_runner: AllurePytestRunner):
     )
 
 
+def test_dynamic_parameter_override_excluded(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import pytest
+    ... import allure
+
+    >>> @pytest.mark.parametrize("param1", [object()], ids=["param-id"])
+    ... def test_parameter_override(param1):
+    ...     allure.dynamic.parameter("param1", "readable-value", excluded=True)
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_parameter_override[param-id]",
+            has_parameter(
+                "param1",
+                "'readable-value'",
+                with_excluded(),
+            ),
+        )
+    )
+
+
+def test_dynamic_parameter_override_mode(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import pytest
+    ... import allure
+
+    >>> @pytest.mark.parametrize("param1", [object()], ids=["param-id"])
+    ... def test_parameter_override(param1):
+    ...     allure.dynamic.parameter("param1", "readable-value", mode=allure.parameter_mode.MASKED)
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_parameter_override[param-id]",
+            has_parameter(
+                "param1",
+                "'readable-value'",
+                with_mode("masked"),
+            ),
+        )
+    )
+
+
 def test_dynamic_parameter_override_from_fixture(
     allure_pytest_runner: AllurePytestRunner
 ):
@@ -250,6 +323,26 @@ def test_dynamic_parameter_override_from_fixture(
             "test_parameter_override_from_fixture[param-id]",
             has_parameter("param1", "'readable-value'")
         )
+    )
+
+
+def test_dynamic_parameter_override_keeps_options(allure_pytest_runner: AllurePytestRunner):
+    """
+    >>> import allure
+
+    >>> def test_parameter_override():
+    ...     allure.dynamic.parameter("param1", "a", excluded=True, mode=allure.parameter_mode.MASKED)
+    ...     allure.dynamic.parameter("param1", "b")
+    """
+
+    allure_results = allure_pytest_runner.run_docstring()
+
+    assert_that(
+        allure_results,
+        has_test_case(
+            "test_parameter_override",
+            has_parameter("param1", "'b'", with_excluded(), with_mode("masked")),
+        ),
     )
 
 
