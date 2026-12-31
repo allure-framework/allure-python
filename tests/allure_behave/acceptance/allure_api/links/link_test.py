@@ -96,3 +96,82 @@ def test_dynamic_links(behave_runner: AllureBehaveRunner):
             )
         )
     )
+
+
+def test_tms_pattern(behave_runner: AllureBehaveRunner):
+    behave_runner.run_behave(
+        feature_rst_ids=["tms-pattern-feature"],
+        step_literals=["given('noop')(lambda c:None)"],
+        options=[
+            "-D", "AllureFormatter.tms_pattern=https://example.com/testcases/{}",
+            "-D", "AllureFormatter.issue_pattern=https://github.com/allure-framework/allure-python/issues/{}",
+            "-D", "AllureFormatter.link_pattern=https://qameta.io/{}"
+        ]
+    )
+    assert_that(
+        behave_runner.allure_results,
+        all_of(
+            has_test_case(
+                "Scenario with TMS identifiers",
+                with_status("passed"),
+                has_test_case_link(
+                    "https://example.com/testcases/TMS-1",
+                    "https://example.com/testcases/TMS-1"
+                ),
+                has_test_case_link(
+                    "https://example.com/testcases/TMS-2",
+                    "https://example.com/testcases/TMS-2"
+                ),
+                has_test_case_link("https://example.com/testcases/TMS-3", "named")
+            ),
+            has_test_case(
+                "Scenario with a full TMS URL and other links",
+                with_status("passed"),
+                has_test_case_link("https://example.com/testcases/TMS-1"),
+                has_test_case_link("https://example.org/other-testcases/4"),
+                has_issue_link("https://github.com/allure-framework/allure-python/issues/1"),
+                has_link("https://qameta.io/allure-report", "link")
+            )
+        )
+    )
+
+
+def test_tms_links_without_pattern(behave_runner: AllureBehaveRunner):
+    behave_runner.run_behave(
+        feature_rst_ids=["tms-pattern-feature"],
+        step_literals=["given('noop')(lambda c:None)"],
+        options=[
+            "-D", "AllureFormatter.issue_pattern=https://github.com/allure-framework/allure-python/issues/{}",
+            "-D", "AllureFormatter.link_pattern=https://qameta.io/{}"
+        ]
+    )
+    assert_that(
+        behave_runner.allure_results,
+        has_test_case(
+            "Scenario with TMS identifiers",
+            with_status("passed"),
+            has_test_case_link("TMS-1"),
+            has_test_case_link("TMS-2"),
+            has_test_case_link("TMS-3", "named")
+        )
+    )
+
+
+def test_dynamic_tms_pattern(behave_runner: AllureBehaveRunner):
+    behave_runner.run_behave(
+        feature_rst_ids=["link-scenario-feature"],
+        step_rst_ids=["dynamic-tms-pattern-steps"],
+        options=["-D", "AllureFormatter.tms_pattern=https://example.com/testcases/{}"]
+    )
+    assert_that(
+        behave_runner.allure_results,
+        has_test_case(
+            "Scenario with the link to the allure report website",
+            with_status("passed"),
+            has_test_case_link(
+                "https://example.com/testcases/TMS-5",
+                "https://example.com/testcases/TMS-5"
+            ),
+            has_test_case_link("https://example.com/testcases/TMS-6", "Named test case")
+        )
+    )
