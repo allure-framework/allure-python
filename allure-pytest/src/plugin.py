@@ -142,11 +142,19 @@ def pytest_addoption(parser):
                                          str.format().""")
 
 
-def cleanup_factory(plugin):
+def _register_session_plugin(config, name, plugin):
+    # Nested pytest.main() calls share the Allure plugin manager. Only the
+    # innermost session should handle its events and write its results.
+    manager = allure_commons.plugin_manager
+    previous = manager.unregister(name=name)
+    manager.register(plugin, name=name)
+
     def clean_up():
-        name = allure_commons.plugin_manager.get_name(plugin)
-        allure_commons.plugin_manager.unregister(name=name)
-    return clean_up
+        manager.unregister(name=name)
+        if previous is not None:
+            manager.register(previous, name=name)
+
+    config.add_cleanup(clean_up)
 
 
 def pytest_addhooks(pluginmanager):
@@ -159,20 +167,16 @@ def pytest_configure(config):
     report_dir = config.option.allure_report_dir
     clean = False if config.option.collectonly else config.option.clean_alluredir
 
-    test_helper = AllureTestHelper(config)
-    allure_commons.plugin_manager.register(test_helper)
-    config.add_cleanup(cleanup_factory(test_helper))
+    _register_session_plugin(config, "allure_pytest.helper", AllureTestHelper(config))
 
     if report_dir:
         report_dir = os.path.abspath(report_dir)
         test_listener = AllureListener(config)
         config.pluginmanager.register(test_listener, "allure_listener")
-        allure_commons.plugin_manager.register(test_listener)
-        config.add_cleanup(cleanup_factory(test_listener))
+        _register_session_plugin(config, "allure_pytest.listener", test_listener)
 
         file_logger = AllureFileLogger(report_dir, clean)
-        allure_commons.plugin_manager.register(file_logger)
-        config.add_cleanup(cleanup_factory(file_logger))
+        _register_session_plugin(config, "allure_pytest.logger", file_logger)
 
     config.addinivalue_line("markers", f"{ALLURE_LABEL_MARK}: allure label marker")
     config.addinivalue_line("markers", f"{ALLURE_LINK_MARK}: allure link marker")
