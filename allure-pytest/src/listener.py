@@ -1,5 +1,6 @@
 import pytest
 import doctest
+from dataclasses import dataclass, field
 
 import allure_commons
 from allure_commons.utils import now
@@ -33,6 +34,42 @@ from allure_pytest.utils import get_history_id
 from allure_pytest.compat import getfixturedefs
 
 
+def _shift(item, delta):
+    if not delta:
+        return
+    if item.start is not None:
+        item.start += delta
+    if item.stop is not None:
+        item.stop += delta
+    for step in item.steps:
+        _shift(step, delta)
+
+
+@dataclass
+class _TeardownClock:
+    next_start: int
+
+
+@dataclass
+class _FixtureTiming:
+    group: TestResultContainer
+    previous: set = field(default_factory=set)
+    clocks: list = field(default_factory=list)
+    offset: int = 0
+
+    @property
+    def before(self):
+        return self.group.befores[0]
+
+    def precede(self, other):
+        # Keep sequential setups disjoint, but allow nested getfixturevalue calls.
+        gap = 1
+        if self.before.stop <= other.before.start:
+            gap = max(gap, self.before.stop - self.before.start)
+        latest = other.before.start + other.offset - gap
+        self.offset = min(self.offset, latest - self.before.start)
+
+
 class AllureListener:
 
     SUITE_LABELS = {
@@ -45,6 +82,8 @@ class AllureListener:
         self.config = config
         self.allure_logger = AllureReporter()
         self._cache = ItemCache()
+        self._fixtures = {}
+        self._after_offsets = {}
         self._host = host_tag()
         self._thread = thread_tag()
 
@@ -65,25 +104,53 @@ class AllureListener:
     def start_fixture(self, parent_uuid, uuid, name):
         after_fixture = TestAfterResult(name=name, start=now())
         self.allure_logger.start_after_fixture(parent_uuid, uuid, after_fixture)
+        clocks = self._fixtures[parent_uuid].clocks
+        # A shared finalizer must follow the local finalizers of every child.
+        start = max(after_fixture.start, max((clock.next_start for clock in clocks), default=0))
+        self._after_offsets[uuid] = start - after_fixture.start
+        for clock in clocks:
+            clock.next_start = start + 1
 
     @allure_commons.hookimpl
     def stop_fixture(self, parent_uuid, uuid, name, exc_type, exc_val, exc_tb):
+        after = self.allure_logger.get_item(uuid)
         self.allure_logger.stop_after_fixture(uuid,
                                               stop=now(),
                                               status=get_status(exc_val),
                                               statusDetails=get_status_details(exc_type, exc_val, exc_tb))
 
+        _shift(after, self._after_offsets.pop(uuid))
+        clocks = self._fixtures[parent_uuid].clocks
+        for clock in clocks:
+            clock.next_start = max(clock.next_start, after.stop)
+
+    def _order_fixtures(self, test_uuid):
+        # Only fixtures used together constrain one another. A shared setup
+        # can move earlier when another test introduces a new collision.
+        clock = _TeardownClock(0)
+        previous = None
+        for uuid, timing in self._fixtures.items():
+            children = timing.group.children
+            if children and children[-1] == test_uuid:
+                timing.clocks.append(clock)
+                if previous is not None:
+                    timing.previous.add(previous)
+                previous = uuid
+                clock.next_start = timing.before.start + 1
+
+        for timing in reversed(self._fixtures.values()):
+            for uuid in timing.previous:
+                if uuid in self._fixtures:
+                    self._fixtures[uuid].precede(timing)
+
     def _update_fixtures_children(self, item):
         uuid = self._cache.get(item.nodeid)
         for fixturedef in _test_fixtures(item):
             group_uuid = self._cache.get(fixturedef)
-            if group_uuid:
-                group = self.allure_logger.get_item(group_uuid)
-            else:
-                group_uuid = self._cache.push(fixturedef)
-                group = TestResultContainer(uuid=group_uuid)
-                self.allure_logger.start_group(group_uuid, group)
-            if uuid not in group.children:
+            if not group_uuid:
+                continue
+            group = self._fixtures[group_uuid].group
+            if not group.children or group.children[-1] != uuid:
                 self.allure_logger.update_group(group_uuid, children=uuid)
 
     @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -144,8 +211,9 @@ class AllureListener:
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_teardown(self, item):
-        yield
         uuid = self._cache.get(item.nodeid)
+        self._order_fixtures(uuid)
+        yield
         test_result = self.allure_logger.get_test(uuid)
         test_result.historyId = get_history_id(
             test_result.fullName,
@@ -166,14 +234,10 @@ class AllureListener:
     def pytest_fixture_setup(self, fixturedef, request):
         fixture_name = getattr(fixturedef.func, "__allure_display_name__", fixturedef.argname)
 
-        container_uuid = self._cache.get(fixturedef)
-
-        if not container_uuid:
-            container_uuid = self._cache.push(fixturedef)
-            container = TestResultContainer(uuid=container_uuid)
-            self.allure_logger.start_group(container_uuid, container)
-
-        self.allure_logger.update_group(container_uuid, start=now())
+        container_uuid = self._cache.push(fixturedef)
+        container = TestResultContainer(uuid=container_uuid, start=now())
+        self.allure_logger.start_group(container_uuid, container)
+        self._fixtures[container_uuid] = _FixtureTiming(container)
 
         before_fixture_uuid = uuid4()
         before_fixture = TestBeforeResult(name=fixture_name, start=now())
@@ -200,7 +264,11 @@ class AllureListener:
         yield
         if hasattr(fixturedef, "cached_result") and self._cache.get(fixturedef):
             container_uuid = self._cache.pop(fixturedef)
-            self.allure_logger.stop_group(container_uuid, stop=now())
+            timing = self._fixtures.pop(container_uuid)
+            _shift(timing.before, timing.offset)
+            timing.group.start += timing.offset
+            stop = max(now(), max((a.stop for a in timing.group.afters), default=0))
+            self.allure_logger.stop_group(container_uuid, stop=stop)
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_makereport(self, item, call):

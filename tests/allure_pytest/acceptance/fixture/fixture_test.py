@@ -513,3 +513,143 @@ def test_one_fixture_on_two_tests(allure_pytest_runner: AllurePytestRunner):
             )
         )
     )
+
+
+_FROZEN_CLOCK = """
+from unittest.mock import Mock, patch
+
+def pytest_configure(config):
+    now = Mock(return_value=12345)
+    for module in ("allure_pytest.listener", "allure_commons.reporter"):
+        clock = patch(module + ".now", now)
+        clock.start()
+        config.add_cleanup(clock.stop)
+"""
+
+
+@allure.issue("929")
+@pytest.mark.parametrize(
+    "parent_scope, child_scope",
+    list(combinations_with_replacement(["session", "package", "module", "class", "function"], 2))
+)
+def test_unique_fixture_times(allure_pytest_runner, parent_scope, child_scope):
+    results = allure_pytest_runner.run_pytest(
+        f"""
+        import pytest
+
+        @pytest.fixture(scope="{parent_scope}")
+        def source():
+            yield 5
+
+        @pytest.fixture(scope="{child_scope}")
+        def derived(source):
+            yield source ** 2
+
+        class TestScope:
+            def test_both(self, derived):
+                assert derived == 25
+
+            def test_source_only(self, source):
+                assert source == 5
+        """,
+        conftest_literal=_FROZEN_CLOCK
+    )
+    both, single = results.test_cases
+    assert both["status"] == single["status"] == "passed"
+
+    def stages(test, key):
+        return sorted(
+            (stage["start"], stage["stop"], stage["name"].split("::")[0])
+            for group in results.test_containers if test["uuid"] in group["children"]
+            for stage in group.get(key, [])
+        )
+
+    assert stages(both, "befores") == [(12344, 12344, "source"), (12345, 12345, "derived")]
+    assert stages(both, "afters") == [(12346, 12346, "derived"), (12347, 12347, "source")]
+    start = 12345 if parent_scope == "function" else 12344
+    assert stages(single, "befores") == [(start, start, "source")]
+    assert [name for _, _, name in stages(single, "afters")] == ["source"]
+    assert both["start"] == both["stop"] == single["start"] == single["stop"] == 12345
+
+
+@allure.issue("929")
+def test_shared_fixture_times_across_different_subsets(allure_pytest_runner):
+    results = allure_pytest_runner.run_pytest(
+        """
+        import pytest
+
+        @pytest.fixture(scope="session")
+        def first():
+            yield
+
+        @pytest.fixture(scope="session")
+        def shared():
+            yield
+
+        @pytest.fixture
+        def last():
+            yield
+
+        def test_one(first, shared):
+            pass
+
+        def test_two(shared, last):
+            pass
+
+        def test_unrelated(last):
+            pass
+        """,
+        conftest_literal=_FROZEN_CLOCK
+    )
+    one, two, unrelated = results.test_cases
+    assert one["status"] == two["status"] == unrelated["status"] == "passed"
+
+    def times(test):
+        return {
+            g["befores"][0]["name"]: (g["befores"][0]["start"], g["afters"][0]["start"])
+            for g in results.test_containers if test["uuid"] in g["children"]
+        }
+
+    assert times(one) == {"first": (12343, 12348), "shared": (12344, 12347)}
+    assert times(two) == {"shared": (12344, 12347), "last": (12345, 12346)}
+    assert times(unrelated) == {"last": (12345, 12346)}
+
+
+@allure.issue("929")
+def test_fixture_ties_preserve_nonzero_durations(allure_pytest_runner):
+    results = allure_pytest_runner.run_pytest(
+        """
+        import allure
+        import pytest
+        from allure_pytest.listener import now
+
+        @pytest.fixture
+        def first():
+            with allure.step("prepare"):
+                now.return_value += 3
+            yield
+            with allure.step("cleanup"):
+                now.return_value += 2
+
+        @pytest.fixture
+        def second(first):
+            yield
+
+        @pytest.fixture
+        def third(second):
+            yield
+
+        def test_all(third):
+            pass
+        """,
+        conftest_literal=_FROZEN_CLOCK
+    )
+    assert results.test_cases[0]["status"] == "passed"
+    first = next(g for g in results.test_containers if g["befores"][0]["name"] == "first")
+
+    def interval(stage):
+        return stage["start"], stage["stop"]
+
+    before, after = first["befores"][0], first["afters"][0]
+    assert interval(before) == interval(before["steps"][0]) == (12344, 12347)
+    assert interval(after) == interval(after["steps"][0]) == (12351, 12353)
