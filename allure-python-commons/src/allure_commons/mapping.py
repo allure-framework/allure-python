@@ -23,7 +23,7 @@ def __is(kind, t):
     return kind in [v for k, v in t.__dict__.items() if not k.startswith("__")]
 
 
-def parse_tag(tag, issue_pattern=None, link_pattern=None):
+def parse_tag(tag, issue_pattern=None, link_pattern=None, tms_pattern=None):
     """
     >>> parse_tag("blocker")
     Label(name='severity', value='blocker')
@@ -63,6 +63,8 @@ def parse_tag(tag, issue_pattern=None, link_pattern=None):
                 value = issue_pattern.format(value)
             if link_pattern and kind == "link" and not value.startswith("http"):
                 value = link_pattern.format(value)
+            if tms_pattern and kind == "tms" and not value.startswith("http"):
+                value = tms_pattern.format(value)
             return Link(type=kind, name=name or value, url=value)
 
         if __is(kind, LabelType):

@@ -31,6 +31,7 @@ class AllureListener:
         self.behave_config = behave_config
         self.issue_pattern = behave_config.userdata.get("AllureFormatter.issue_pattern", None)
         self.link_pattern = behave_config.userdata.get("AllureFormatter.link_pattern", None)
+        self.tms_pattern = behave_config.userdata.get("AllureFormatter.tms_pattern", None)
         self.hide_excluded = behave_config.userdata.get("AllureFormatter.hide_excluded", False)
         self.logger = AllureReporter()
         self.current_step_uuid = None
@@ -88,7 +89,8 @@ class AllureListener:
         test_case.links.extend(scenario_links(
             scenario,
             issue_pattern=self.issue_pattern,
-            link_pattern=self.link_pattern))
+            link_pattern=self.link_pattern,
+            tms_pattern=self.tms_pattern))
         test_case.labels.extend(scenario_labels(scenario))
         test_case.labels.append(Label(name=LabelType.FEATURE, value=scenario.feature.name))
         test_case.labels.append(Label(name=LabelType.FRAMEWORK, value="behave"))
@@ -235,6 +237,8 @@ class AllureListener:
                 pattern = self.issue_pattern
             elif link_type == LinkType.LINK and self.link_pattern:
                 pattern = self.link_pattern
+            elif link_type == LinkType.TEST_CASE and self.tms_pattern:
+                pattern = self.tms_pattern
 
             link_url = pattern.format(url)
             new_link = Link(link_type, link_url, link_url if name is None else name)

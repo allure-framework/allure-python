@@ -54,6 +54,61 @@ and :code:`@allure.tms:<URL>`:
 Please, note, that no whitespaces are allowed in a gherkin tag. Make sure your
 URLs are `properly encoded <https://www.rfc-editor.org/rfc/rfc3986#page-12>`_.
 
+-----------------------------------
+Using short identifiers for links
+-----------------------------------
+
+You can use short identifiers instead of full URLs by configuring link patterns
+in :code:`behave.ini`:
+
+..  code:: ini
+
+    [behave.userdata]
+    AllureFormatter.link_pattern = https://qameta.io/{}
+    AllureFormatter.issue_pattern = https://github.com/allure-framework/allure-python/issues/{}
+    AllureFormatter.tms_pattern = https://example.com/testcases/{}
+
+The same settings can be passed on the command line, for example:
+
+..  code:: shell
+
+    behave -f allure_behave.formatter:AllureFormatter -o allure-results -D AllureFormatter.tms_pattern=https://example.com/testcases/{} ./features
+
+The patterns are applied to tags on both features and scenarios:
+
+..  code:: gherkin
+    :name: tms-pattern-feature
+
+    @allure.tms:TMS-1
+    Feature: Allure TMS link patterns
+        @allure.tms:TMS-2
+        @allure.tms.named:TMS-3
+        Scenario: Scenario with TMS identifiers
+            Given noop
+
+        @allure.tms:https://example.org/other-testcases/4
+        @allure.issue:1
+        @allure.link:allure-report
+        Scenario: Scenario with a full TMS URL and other links
+            Given noop
+
+Full URLs in tags are left unchanged. Without a configured pattern, the tag value
+is used as is.
+
+The :code:`tms_pattern` also applies to test case links added dynamically:
+
+..  code:: python
+    :name: dynamic-tms-pattern-steps
+
+    import allure
+    from behave import given
+
+    @given("noop")
+    def step_impl(context):
+        allure.dynamic.testcase("TMS-5")
+        allure.dynamic.testcase("TMS-6", name="Named test case")
+
+
 ----------------------------
 Providing a link dynamically
 ----------------------------
